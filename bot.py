@@ -2,6 +2,7 @@ import os
 import random
 import ssl
 import asyncio
+import concurrent.futures
 from flask import Flask, request, jsonify
 import aiohttp
 from aiogram import Bot, Dispatcher, F
@@ -77,18 +78,22 @@ def index():
 
 @app.route("/webhook", methods=["POST"])
 def webhook_handler():
-    """Синхронный обработчик для корректной работы с Gunicorn"""
+    """Безопасный синхронный обработчик для Gunicorn + aiogram 3.x"""
     update_data = request.get_json()
     
     if update_data and "message" in update_data:
         from aiogram.types import Update
         telegram_update = Update.model_validate(update_data)
         
-        # Создаем временный цикл событий для асинхронного вызова aiogram
+        # Создаем новый цикл событий для каждого запроса
         loop = asyncio.new_event_loop()
-        asyncio.set_event_loop(loop)
         try:
-            loop.run_until_complete(dp.feed_webhook_update(bot, telegram_update))
+            # Безопасно запускаем асинхронную обработку в новом цикле
+            coro = dp.feed_webhook_update(bot, telegram_update)
+            future = asyncio.run_coroutine_threadsafe(coro, loop)
+            future.result(timeout=10)  # Ждем завершения с таймаутом 10 сек
+        except Exception as e:
+            print(f"Webhook processing error: {e}")
         finally:
             loop.close()
             
