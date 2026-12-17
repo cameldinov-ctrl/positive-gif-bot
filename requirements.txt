@@ -2,3 +2,4 @@ aiogram
 aiohttp
 flask
 gunicorn
+uvicorn
