@@ -8,6 +8,7 @@ from aiogram.filters import CommandStart
 from aiogram.types import Message, ReplyKeyboardMarkup, KeyboardButton
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
+from a2wsgi import WSGIMiddleware
 
 # Получаем токены из переменных окружения Render
 TOKEN = os.environ.get("BOT_TOKEN")
@@ -85,3 +86,7 @@ async def webhook_handler():
         await dp.feed_webhook_update(bot, telegram_update)
             
     return jsonify({"ok": True})
+
+
+# Оборачиваем Flask в ASGI-совместимый интерфейс для Uvicorn
+asgi_app = WSGIMiddleware(app)
