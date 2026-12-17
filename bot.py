@@ -1,6 +1,7 @@
 import os
 import random
 import ssl
+import asyncio
 from flask import Flask, request, jsonify
 import aiohttp
 from aiogram import Bot, Dispatcher, F
@@ -9,10 +10,9 @@ from aiogram.types import Message, ReplyKeyboardMarkup, KeyboardButton
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
 
-# ⚠️ ВАЖНО: На Render ключи задаются в настройках проекта, а не здесь!
-# Но для локального теста можно оставить заглушки.
-TOKEN = os.environ.get("BOT_TOKEN", "ВСТАВЬ_ТОКЕН_ЕСЛИ_ТЕСТИРУЕШЬ_ЛОКАЛЬНО")
-GIPHY_KEY = os.environ.get("GIPHY_API_KEY", "ВСТАВЬ_GIPHY_КЛЮЧ_ЕСЛИ_ТЕСТИРУЕШЬ_ЛОКАЛЬНО")
+# Получаем токены из переменных окружения Render
+TOKEN = os.environ.get("BOT_TOKEN")
+GIPHY_KEY = os.environ.get("GIPHY_API_KEY")
 
 # Исправление SSL для некоторых хостингов
 ssl._create_default_https_context = ssl._create_unverified_context
@@ -62,7 +62,7 @@ async def send_gif(message: Message):
         await message.answer_animation(gif_url, caption="Держи позитив! ✨")
     except Exception as e:
         await message.answer(f"Ой, что-то пошло не так 😔 Попробуй еще раз!")
-        print(f"Error sending gif: {e}") # Логируем ошибку в консоль Render
+        print(f"Error sending gif: {e}")
     finally:
         try:
             await wait_msg.delete()
@@ -76,10 +76,20 @@ def index():
 
 
 @app.route("/webhook", methods=["POST"])
-async def webhook_handler():
+def webhook_handler():
+    """Синхронный обработчик для корректной работы с Gunicorn"""
     update_data = request.get_json()
+    
     if update_data and "message" in update_data:
         from aiogram.types import Update
         telegram_update = Update.model_validate(update_data)
-        await dp.feed_webhook_update(bot, telegram_update)
+        
+        # Создаем временный цикл событий для асинхронного вызова aiogram
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+        try:
+            loop.run_until_complete(dp.feed_webhook_update(bot, telegram_update))
+        finally:
+            loop.close()
+            
     return jsonify({"ok": True})
