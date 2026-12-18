@@ -1,5 +1,2 @@
 aiogram
 aiohttp
-flask[async]
-uvicorn
-a2wsgi
