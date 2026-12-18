@@ -1,47 +1,40 @@
 import os
 import random
-import ssl
-from flask import Flask, request, jsonify
+import asyncio
+import logging
+from aiohttp import web
 import aiohttp
 from aiogram import Bot, Dispatcher, F
 from aiogram.filters import CommandStart
-from aiogram.types import Message, ReplyKeyboardMarkup, KeyboardButton
+from aiogram.types import Message, Update, ReplyKeyboardMarkup, KeyboardButton
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
-from a2wsgi import WSGIMiddleware
 
-# Получаем токены из переменных окружения Render
+# Токены из переменных окружения Render
 TOKEN = os.environ.get("BOT_TOKEN")
 GIPHY_KEY = os.environ.get("GIPHY_API_KEY")
 
-# Исправление SSL для некоторых хостингов
-ssl._create_default_https_context = ssl._create_unverified_context
+logging.basicConfig(level=logging.INFO)
 
-# Теги для поиска позитивных гифок
 TAGS = ["happy", "cute", "funny", "celebration", "goodvibes", "smile", "love", "cat", "dog", "sunshine"]
 
-# Инициализация Flask и Aiogram
-app = Flask(__name__)
 bot = Bot(token=TOKEN, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
 dp = Dispatcher()
 
-# Клавиатура с кнопкой
 kb = ReplyKeyboardMarkup(
     keyboard=[[KeyboardButton(text="🎁 Позитивная гифка")]],
     resize_keyboard=True
 )
 
 
-async def get_random_gif():
-    """Получает случайную гифку с Giphy"""
+async def get_random_gif() -> str:
     tag = random.choice(TAGS)
     url = f"https://api.giphy.com/v1/gifs/random?api_key={GIPHY_KEY}&tag={tag}&rating=g"
     timeout = aiohttp.ClientTimeout(total=15)
-    
     async with aiohttp.ClientSession(timeout=timeout) as session:
         async with session.get(url) as resp:
             if resp.status != 200:
-                raise Exception(f"Giphy Error: {resp.status}")
+                raise Exception(f"Giphy error: {resp.status}")
             data = await resp.json()
             return data["data"]["images"]["original"]["url"]
 
@@ -60,9 +53,9 @@ async def send_gif(message: Message):
     try:
         gif_url = await get_random_gif()
         await message.answer_animation(gif_url, caption="Держи позитив! ✨")
-    except Exception as e:
-        await message.answer(f"Ой, что-то пошло не так 😔 Попробуй еще раз!")
-        print(f"Error sending gif: {e}")
+    except Exception:
+        logging.exception("Gif error")
+        await message.answer("Ой, что-то пошло не так 😔 Попробуй ещё раз!")
     finally:
         try:
             await wait_msg.delete()
@@ -70,23 +63,40 @@ async def send_gif(message: Message):
             pass
 
 
-@app.route("/", methods=["GET"])
-def index():
-    return "Bot is running on Render! 🚀"
+# ---------- Веб-сервер aiohttp (официальный паттерн aiogram) ----------
+
+async def health(request: web.Request) -> web.Response:
+    return web.Response(text="Bot is running! 🚀")
 
 
-@app.route("/webhook", methods=["POST"])
-async def webhook_handler():
-    """Асинхронный обработчик для Uvicorn (ASGI)"""
-    update_data = request.get_json()
-    
-    if update_data and "message" in update_data:
-        from aiogram.types import Update
-        telegram_update = Update.model_validate(update_data)
-        await dp.feed_webhook_update(bot, telegram_update)
-            
-    return jsonify({"ok": True})
+async def process_update(update: Update):
+    try:
+        await dp.feed_update(bot, update)
+    except Exception:
+        logging.exception("Update processing error")
 
 
-# Оборачиваем Flask в ASGI-совместимый интерфейс для Uvicorn
-asgi_app = WSGIMiddleware(app)
+async def webhook_handler(request: web.Request) -> web.Response:
+    data = await request.json()
+    update = Update.model_validate(data)
+    # Обрабатываем в фоне, чтобы Telegram мгновенно получил 200 OK
+    asyncio.create_task(process_update(update))
+    return web.json_response({"ok": True})
+
+
+async def on_shutdown(app: web.Application):
+    await bot.session.close()
+
+
+def main():
+    app = web.Application()
+    app.router.add_get("/", health)
+    app.router.add_post("/webhook", webhook_handler)
+    app.on_shutdown.append(on_shutdown)
+
+    port = int(os.environ.get("PORT", 8080))
+    web.run_app(app, host="0.0.0.0", port=port)
+
+
+if __name__ == "__main__":
+    main()
