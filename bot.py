@@ -24,7 +24,6 @@ PUBLIC_URL = os.environ.get("RENDER_EXTERNAL_URL", "https://gif-bot-aupt.onrende
 logging.basicConfig(level=logging.INFO)
 
 TAGS = ["kitty", "little kitten", "little monkey", "monkey", "cute little monkey", "love", "cat", "dog", "beautiful mountains"]
-MORNING_TAGS = ["good morning", "morning coffee", "cute hug", "sunrise", "good morning cat"]
 
 WISHES = [
     "☀️ С добрым утром, моё солнышко! Пусть день будет мягким, как тёплый плед, и сладким, как первый глоток кофе. Обнимаю тебя мысленно крепко-крепко 💛",
@@ -108,7 +107,7 @@ def pick_wish(chat_id: int) -> str:
 async def send_morning(chat_id: int):
     wish = pick_wish(chat_id)
     try:
-        gif = await get_random_gif(MORNING_TAGS)
+        gif = await get_random_gif(TAGS)
         await bot.send_animation(chat_id, gif, caption=wish)
     except (TelegramForbiddenError, TelegramBadRequest):
         raise
