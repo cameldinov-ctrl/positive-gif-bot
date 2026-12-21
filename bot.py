@@ -23,7 +23,7 @@ PUBLIC_URL = os.environ.get("RENDER_EXTERNAL_URL", "https://gif-bot-aupt.onrende
 
 logging.basicConfig(level=logging.INFO)
 
-TAGS = ["happy", "cute", "funny", "celebration", "goodvibes", "smile", "love", "cat", "dog", "sunshine"]
+TAGS = ["kitty", "little kitten", "little monkey", "monkey", "cute little monkey", "love", "cat", "dog", "beautiful mountains"]
 MORNING_TAGS = ["good morning", "morning coffee", "cute hug", "sunrise", "good morning cat"]
 
 WISHES = [
